@@ -115,7 +115,7 @@ static void print_bos(libusb_device_handle *handle)
 
             ret = libusb_get_usb_2_0_extension_descriptor(nullptr, dev_cap, &usb_2_0_extension);
             if (ret < 0)
-                return;
+                break; // still free bos below
 
             print_2_0_ext_cap(usb_2_0_extension);
             libusb_free_usb_2_0_extension_descriptor(usb_2_0_extension);
@@ -124,7 +124,7 @@ static void print_bos(libusb_device_handle *handle)
 
             ret = libusb_get_ss_usb_device_capability_descriptor(nullptr, dev_cap, &ss_dev_cap);
             if (ret < 0)
-                return;
+                break; // still free bos below
 
             print_ss_usb_cap(ss_dev_cap);
             libusb_free_ss_usb_device_capability_descriptor(ss_dev_cap);

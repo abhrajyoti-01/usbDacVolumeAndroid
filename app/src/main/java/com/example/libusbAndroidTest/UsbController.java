@@ -43,6 +43,14 @@ public final class UsbController {
     private static final String KEY_AUTOMATIC = "automatic";
     private static final String KEY_LAST_AUTO_TIME = "lastAutoTime";
     private static final String KEY_LAST_AUTO_RESULT = "lastAutoResult";
+    private static final String KEY_AUTO_WRITE_TIMES = "autoWriteTimes";
+    private static final String KEY_AUTO_WRITE_BOOT = "autoWriteBoot";
+
+    // Battery safeguard against a write -> reset -> "new connect" loop (see
+    // WriteBurstGuard). Normal use never comes close to this.
+    static final int MAX_AUTO_WRITES = 4;
+    static final long AUTO_WRITE_BURST_MS = 60_000;
+    static final long AUTO_WRITE_PAUSE_MS = 10 * 60_000;
 
     private static final Map<Integer, Long> pendingPermissionIds = new HashMap<>();
 
@@ -256,6 +264,9 @@ public final class UsbController {
             return;
         }
         long now = System.currentTimeMillis();
+        // Device ids change on every re-enumeration; drop answered-never
+        // entries so the map cannot grow for as long as the process lives.
+        pendingPermissionIds.values().removeIf(time -> now - time >= PERMISSION_RETRY_MS);
         Long pending = pendingPermissionIds.get(device.getDeviceId());
         if (pending != null && now - pending < PERMISSION_RETRY_MS) {
             return;
@@ -388,6 +399,45 @@ public final class UsbController {
         return count >= 0 ? count : 0;
     }
 
+    /** False while automatic writes are paused after a burst of them. */
+    static synchronized boolean isAutoWriteAllowed(Context context) {
+        return WriteBurstGuard.allows(recentAutoWrites(context), SystemClock.elapsedRealtime(),
+                MAX_AUTO_WRITES, AUTO_WRITE_BURST_MS, AUTO_WRITE_PAUSE_MS);
+    }
+
+    /** Remembers an automatic write for the burst guard; manual Apply is not counted. */
+    static synchronized void noteAutoWrite(Context context) {
+        long[] recent = recentAutoWrites(context);
+        StringBuilder value = new StringBuilder();
+        for (int i = Math.max(0, recent.length - (MAX_AUTO_WRITES - 1)); i < recent.length; i++) {
+            value.append(recent[i]).append(',');
+        }
+        value.append(SystemClock.elapsedRealtime());
+        prefs(context).edit()
+                .putString(KEY_AUTO_WRITE_TIMES, value.toString())
+                .putInt(KEY_AUTO_WRITE_BOOT, bootCount(context))
+                .commit();
+    }
+
+    private static long[] recentAutoWrites(Context context) {
+        SharedPreferences settings = prefs(context);
+        String value = settings.getString(KEY_AUTO_WRITE_TIMES, "");
+        if (settings.getInt(KEY_AUTO_WRITE_BOOT, -1) != bootCount(context)
+                || value == null || value.isEmpty()) {
+            return new long[0];
+        }
+        String[] parts = value.split(",");
+        long[] times = new long[parts.length];
+        try {
+            for (int i = 0; i < parts.length; i++) {
+                times[i] = Long.parseLong(parts[i]);
+            }
+        } catch (NumberFormatException e) {
+            return new long[0];
+        }
+        return times;
+    }
+
     public static synchronized boolean isInResetWindow(Context context) {
         SharedPreferences settings = prefs(context);
         return ResetWindow.isActive(settings.getLong("lastVolumeWrite", -1),
@@ -467,8 +517,14 @@ public final class UsbController {
                 recordAutoResult(context, "failed: could not open the headset");
                 return;
             }
+            if (!isAutoWriteAllowed(context)) {
+                // The connection stays marked as handled; a real unplug clears it.
+                recordAutoResult(context, "paused: too many automatic writes in a minute");
+                return;
+            }
             String hex = getVolumeHex(context);
             byte[] volume = hexStringToByteArray(hex);
+            noteAutoWrite(context);
             beginVolumeWrite(context);
             if (!UsbNative.setDeviceVolume(connection.getFileDescriptor(), volume)) {
                 forgetDevice(device);

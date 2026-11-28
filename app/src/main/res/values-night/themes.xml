@@ -14,13 +14,8 @@
         <!-- Customize your theme here. -->
     </style>
 
-    <!-- Invisible theme for the USB attach handler. -->
-    <style name="Theme.USBTransparent" parent="android:Theme.Translucent.NoTitleBar">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowNoDisplay">true</item>
-        <item name="android:windowDisablePreview">true</item>
-        <item name="android:windowAnimationStyle">@null</item>
-        <item name="android:backgroundDimEnabled">false</item>
-    </style>
+    <!-- Theme.USBTransparent deliberately has no night variant: it has no
+         colors, and a stale copy here kept windowNoDisplay in dark mode, so
+         the attach handler crashed ("did not call finish() prior to
+         onResume()") on every connect before the volume was written. -->
 </resources>

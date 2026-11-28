@@ -2,7 +2,7 @@
 
 Simple application to set the USB DAC volume on UNROOTED Android Devices
 
-[DOWNLOAD](https://github.com/abhrajyoti-01/usbDacVolumeAndroid/releases/download/release-1.10/app-release.apk)
+[DOWNLOAD](https://github.com/abhrajyoti-01/usbDacVolumeAndroid/releases/download/release-1.11/app-release.apk)
 
 > **This fork** fixes Samsung Galaxy S24 Ultra / Android 15-16 (One UI 7/8) compatibility, including the permission/relaunch crash loop and the "no sound after Apply" problem (the kernel `snd-usb-audio` driver is now re-attached by resetting the DAC after the volume is set). Version 1.8 also remembers your volume: press Apply once and it is restored automatically every time you reconnect the headset.
 
@@ -64,6 +64,8 @@ Android may still ask which app to use on the next connection if you have not se
 Version 1.8 fixed the invisible handler's activity lifecycle, kept permission/boot receivers alive until their USB work finished, and persisted the USB-reset cooldown across process recreation.
 
 Version 1.9 fixes why the restore still did not happen without opening the app: the background handler was declared disabled, so Android never offered the "Always open" checkbox in the USB dialog and the USB grant was dropped on every unplug. The handler is now enabled from the first launch, automatic restore is on by default, the background write waits for the freshly attached DAC to settle (the same timing a manual Apply has), and the app shows when the last automatic restore ran and whether it succeeded.
+
+Version 1.11 fixes the crash on every connect while the phone is in **dark mode**. The 1.8 lifecycle fix was only applied to the light-mode theme of the invisible handler; the dark-mode copy still declared it as a window-less activity, so Android stopped the app ("did not call finish() prior to onResume()") before the volume was written. In light mode the restore worked, which is why it only worked sometimes, and the repeated crashes made Samsung's Device care put the app into deep sleep. Each of those crashes also left Android's battery statistics counting the app as "in the foreground" until the next phone restart, which can look like unusual battery activity; the app itself used about one second of CPU per day. 1.11 also adds a battery safeguard (more than 4 automatic writes within a minute pause automatic restores for 10 minutes, so a write/reset loop can never keep the phone busy) and fixes two small memory leaks.
 
 **If the volume suddenly stops being restored on a Samsung phone:** Device care puts an app that crashed several times into *Deep sleeping apps*. A deep-sleeping app is not started when the headset is plugged in, so nothing is restored and no dialog appears. Remove it in Settings > Battery > Background usage limits > Deep sleeping apps, and set Settings > Apps > USB DAC Volume > Battery to *Unrestricted*.
 

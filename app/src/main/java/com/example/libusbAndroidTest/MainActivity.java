@@ -270,6 +270,13 @@ public class MainActivity extends AppCompatActivity {
             volInput.setBackgroundColor(Color.RED);
             return;
         }
+        if (!fromUser) {
+            if (!UsbController.isAutoWriteAllowed(this)) {
+                EventLog.add(this, "app open: automatic apply paused, too many in a minute");
+                return;
+            }
+            UsbController.noteAutoWrite(this);
+        }
 
         // The native call resets the USB device, so everything that happens in
         // the next seconds is part of this write, not a real disconnect.
@@ -469,6 +476,9 @@ public class MainActivity extends AppCompatActivity {
             }
             String text = report;
             handler.post(() -> {
+                if (isDestroyed()) {
+                    return;
+                }
                 shareReport.setEnabled(true);
                 Intent send = new Intent(Intent.ACTION_SEND)
                         .setType("text/plain")
